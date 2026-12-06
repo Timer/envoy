@@ -97,6 +97,12 @@ protected:
                     const std::string& default_cipher_suites, const std::string& default_curves,
                     Server::Configuration::TransportSocketFactoryContext& factory_context,
                     absl::Status& creation_status);
+
+  // Returns ``default_curves`` with P-384 appended as the least preferred curve, or unchanged when
+  // envoy.reloadable_features.p384_default_ecdh_curves is disabled. The DEFAULT_CURVES* constants
+  // of the client and server contexts do not list P-384: they are passed through this function.
+  static std::string defaultCurvesWithP384(const std::string& default_curves);
+
   Api::Api& api_;
   const Server::Options& options_;
   Singleton::Manager& singleton_manager_;

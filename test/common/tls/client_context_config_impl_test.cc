@@ -958,7 +958,7 @@ TEST_F(ClientContextConfigImplTest, TestLoadCorruptPkcs12) {
             "Failed to load pkcs12 from <inline>");
 }
 
-// Verify that X25519MLKEM768 is included in the default ECDH curves.
+// Verify that X25519MLKEM768 and P-384 are included in the default ECDH curves.
 TEST_F(ClientContextConfigImplTest, DefaultCurvesIncludePqc) {
   const std::string yaml = R"EOF(
   common_tls_context:
@@ -968,9 +968,9 @@ TEST_F(ClientContextConfigImplTest, DefaultCurvesIncludePqc) {
   TestUtility::loadFromYaml(TestEnvironment::substitute(yaml), tls_context);
   auto cfg = *ClientContextConfigImpl::create(tls_context, factory_context_);
   if (FIPS_mode()) {
-    EXPECT_EQ(cfg->ecdhCurves(), "X25519MLKEM768:P-256");
+    EXPECT_EQ(cfg->ecdhCurves(), "X25519MLKEM768:P-256:P-384");
   } else {
-    EXPECT_EQ(cfg->ecdhCurves(), "X25519MLKEM768:X25519:P-256");
+    EXPECT_EQ(cfg->ecdhCurves(), "X25519MLKEM768:X25519:P-256:P-384");
   }
   auto context_or_error = manager_.createSslClientContext(*store_.rootScope(), *cfg);
   EXPECT_TRUE(context_or_error.status().ok());
@@ -989,9 +989,30 @@ TEST_F(ClientContextConfigImplTest, DefaultCurvesNoPqcWithRuntimeFlag) {
   TestUtility::loadFromYaml(TestEnvironment::substitute(yaml), tls_context);
   auto cfg = *ClientContextConfigImpl::create(tls_context, factory_context_);
   if (FIPS_mode()) {
-    EXPECT_EQ(cfg->ecdhCurves(), "P-256");
+    EXPECT_EQ(cfg->ecdhCurves(), "P-256:P-384");
   } else {
-    EXPECT_EQ(cfg->ecdhCurves(), "X25519:P-256");
+    EXPECT_EQ(cfg->ecdhCurves(), "X25519:P-256:P-384");
+  }
+  auto context_or_error = manager_.createSslClientContext(*store_.rootScope(), *cfg);
+  EXPECT_TRUE(context_or_error.status().ok());
+}
+
+// Verify that disabling the runtime flag removes P-384 from the default ECDH curves.
+TEST_F(ClientContextConfigImplTest, DefaultCurvesNoP384WithRuntimeFlag) {
+  TestScopedRuntime scoped_runtime;
+  scoped_runtime.mergeValues({{"envoy.reloadable_features.p384_default_ecdh_curves", "false"}});
+
+  const std::string yaml = R"EOF(
+  common_tls_context:
+  )EOF";
+
+  envoy::extensions::transport_sockets::tls::v3::UpstreamTlsContext tls_context;
+  TestUtility::loadFromYaml(TestEnvironment::substitute(yaml), tls_context);
+  auto cfg = *ClientContextConfigImpl::create(tls_context, factory_context_);
+  if (FIPS_mode()) {
+    EXPECT_EQ(cfg->ecdhCurves(), "X25519MLKEM768:P-256");
+  } else {
+    EXPECT_EQ(cfg->ecdhCurves(), "X25519MLKEM768:X25519:P-256");
   }
   auto context_or_error = manager_.createSslClientContext(*store_.rootScope(), *cfg);
   EXPECT_TRUE(context_or_error.status().ok());
